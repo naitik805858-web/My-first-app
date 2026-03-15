@@ -1,0 +1,2235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NOVA - Premium Hub</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-firestore-compat.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --gold: #FFD700; --dark-gold: #B8860B; --glass: rgba(255, 255, 255, 0.05); }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Montserrat', sans-serif; }
+        body { background: #000; color: #fff; height: 100vh; overflow: hidden; }
+
+        /* SPLASH & OVERLAYS */
+        #splash, #welcome-overlay { position: fixed; inset: 0; background: #000; z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .splash-logo { font-size: 3.5rem; font-weight: 900; color: var(--gold); letter-spacing: 10px; animation: pulse 2s infinite; }
+
+        /* AUTH BOX */
+        #auth-screen { display: none; height: 100vh; align-items: center; justify-content: center; padding: 20px; }
+        .auth-card { background: var(--glass); border: 1px solid rgba(255,215,0,0.1); padding: 35px 25px; border-radius: 25px; width: 100%; max-width: 400px; backdrop-filter: blur(10px); text-align: center; }
+        input, select { width: 100%; padding: 16px; margin: 12px 0; border-radius: 12px; border: 1px solid #222; background: rgba(0,0,0,0.5); color: #fff; outline: none; font-size: 14px; }
+        select option { background: #111; color: #fff; }
+        .btn-premium { width: 100%; padding: 16px; background: linear-gradient(45deg, var(--dark-gold), var(--gold)); border: none; border-radius: 12px; color: #000; font-weight: 900; cursor: pointer; text-transform: uppercase; transition: 0.3s; }
+        .btn-premium:active { transform: scale(0.98); }
+
+        /* DASHBOARD */
+        #dashboard { display: none; height: 100vh; flex-direction: column; }
+        .header { padding: 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #111; }
+        .nova-logo { font-weight: 900; letter-spacing: 3px; font-size: 22px; color: var(--gold); }
+        .bal-top { background: #111; padding: 6px 14px; border-radius: 50px; border: 1px solid var(--gold); font-weight: 700; font-size: 14px; cursor: pointer; }
+
+        /* CONTENT AREA */
+        .main-scroll { flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 120px; }
+
+        /* PANELS */
+        #deposit-panel, #withdraw-panel { margin-top: 25px; background: #0a0a0a; border: 1px solid #1a1a1a; border-radius: 20px; padding: 20px; display: none; text-align: left; }
+        .field-label { font-size: 10px; font-weight: 900; color: #666; margin-left: 5px; letter-spacing: 1px; }
+
+        /* HISTORY */
+        .hist-item { background: #0a0a0a; border: 1px solid #1a1a1a; padding: 15px; border-radius: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .status-pending { color: orange; font-size: 10px; }
+        .status-success { color: #00ff00; font-size: 10px; }
+
+        /* NAVIGATION */
+        .nav-bar { position: fixed; bottom: 25px; left: 15px; right: 15px; height: 75px; background: rgba(10, 10, 10, 0.85); border-radius: 25px; border: 1px solid rgba(255, 215, 0, 0.15); display: flex; align-items: center; justify-content: space-around; backdrop-filter: blur(20px); z-index: 1000; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .nav-item { text-align: center; color: #666; font-size: 10px; font-weight: 800; cursor: pointer; transition: all 0.3s ease; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 60px; }
+        .nav-item.active { color: var(--gold); transform: translateY(-5px); }
+        .nav-icon-bg { width: 35px; height: 35px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 4px; transition: 0.3s; }
+
+        .hidden { display: none !important; }
+        @keyframes pulse { 0%, 100% { opacity: 0.5; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
+        
+        .loader { width: 20px; height: 20px; border: 3px solid #000; border-bottom-color: transparent; border-radius: 50%; display: inline-block; animation: rotation 1s linear infinite; }
+        @keyframes rotation { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* MINES GAME UI */
+        #mines-game-overlay { position: fixed; inset: 0; background: #000; z-index: 20000; display: none; flex-direction: column; padding: 20px; overflow-y: auto; }
+        .mines-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 20px auto; max-width: 350px; width: 100%; }
+        .mine-tile { aspect-ratio: 1/1; background: #1a1a1a; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; border-bottom: 4px solid #000; transition: 0.1s; }
+        .mine-tile.revealed-gem { background: linear-gradient(135deg, #FFD700, #B8860B) !important; color: #000; border: none !important; }
+        .mine-tile.revealed-bomb { background: radial-gradient(circle, #ff6b6b, #8b0000) !important; border: none !important; }
+        .game-overlay-msg { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 30px; border-radius: 20px; text-align: center; z-index: 21000; width: 80%; display: none; backdrop-filter: blur(10px); }
+        .win-overlay { background: rgba(0, 255, 0, 0.2); border: 2px solid #00ff00; color: #00ff00; }
+        .lose-overlay { background: rgba(255, 0, 0, 0.2); border: 2px solid #ff4444; color: #ff4444; }
+
+        /* BLACKJACK UI */
+        #blackjack-game-overlay { position: fixed; inset: 0; background: radial-gradient(circle at center, #0a1f0a 0%, #000 100%); z-index: 20000; display: none; flex-direction: column; padding: 20px; overflow: hidden; }
+        .card-ui { width: 70px; height: 100px; background: #fff; border-radius: 8px; color: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; box-shadow: 0 8px 20px rgba(0,0,0,0.8); border: 1px solid #ddd; position: relative; animation: dealCard 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes dealCard { 0% { transform: translateY(-100vh) rotate(45deg); opacity: 0; } 100% { transform: translateY(0) rotate(0deg); opacity: 1; } }
+        .card-red { color: #ff0000 !important; }
+        .bj-hand-container { display: flex; gap: -20px; min-height: 110px; justify-content: center; margin: 15px 0; perspective: 1000px; }
+        .bj-hand-container .card-ui:not(:first-child) { margin-left: -35px; }
+        .bj-score-badge { background: rgba(255, 215, 0, 0.15); color: var(--gold); padding: 5px 15px; border-radius: 50px; font-size: 13px; font-weight: 900; border: 1px solid var(--gold); display: inline-block; box-shadow: 0 0 10px rgba(255, 215, 0, 0.3); margin: 5px 0; }
+        
+        /* EXTREME LIMBO UI */
+        #limbo-game-overlay { position: fixed; inset: 0; background: #000; z-index: 20000; display: none; flex-direction: column; overflow: hidden; }
+        .limbo-display { height: 50vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle, #1a1a1a 0%, #000 100%); position: relative; border-bottom: 2px solid #222; }
+        #limbo-multiplier { font-size: 95px; font-weight: 900; color: #fff; text-shadow: 0 0 30px rgba(255, 255, 255, 0.1); transition: color 0.1s, transform 0.05s; }
+        .limbo-controls { height: 50vh; padding: 20px; background: #070707; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #222; }
+        .limbo-input-box { background: #111; border: 1px solid #222; border-radius: 12px; padding: 12px; }
+        .limbo-input-box input { background: transparent; border: none; font-size: 20px; font-weight: 900; color: #fff; margin: 0; padding: 5px 0; }
+        
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } 100% { transform: translate(0, 0); } }
+        .limbo-shake { animation: shake 0.1s infinite; }
+
+        /* CRASH UI */
+        #crash-game-overlay { position: fixed; inset: 0; background: #000; z-index: 20000; display: none; flex-direction: column; overflow: hidden; }
+        .crash-stats-bar { display: flex; justify-content: space-between; padding: 10px 15px; background: #050505; border-bottom: 1px solid #222; font-size: 10px; font-weight: 900; color: #444; }
+/* Withdrawal Success Overlay */
+#wd-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.9);
+    display: none; /* Default hidden */
+    align-items: center;
+    justify-content: center;
+    z-index: 99999;
+    backdrop-filter: blur(10px);
+}
+.wd-modal-card {
+    background: #111;
+    border: 1px solid var(--gold);
+    padding: 30px;
+    border-radius: 20px;
+    text-align: center;
+    width: 90%;
+    max-width: 400px;
+    box-shadow: 0 0 30px rgba(255, 215, 0, 0.1);
+    animation: wdPop 0.3s ease-out;
+}
+@keyframes wdPop {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+.wd-modal-card h2 { color: var(--gold); margin-bottom: 15px; font-weight: 900; }
+.wd-info-box { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; text-align: left; margin: 15px 0; font-size: 14px; color: #ccc; border-left: 3px solid var(--gold); }
+.wd-close-btn { background: var(--gold); color: #000; border: none; padding: 12px 30px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.3s; }
+.wd-close-btn:hover { background: #fff; transform: translateY(-2px); }
+/* New Game Category Buttons */
+.game-category-container {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+.category-box {
+    flex: 1;
+    height: 60px;
+    background: linear-gradient(45deg, #1a1a1a, #000);
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    color: var(--gold);
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: 0.3s;
+    text-transform: uppercase;
+    font-size: 14px;
+}
+.category-box:active { transform: scale(0.95); }
+
+/* Blank Page / Custom Game Overlay */
+#custom-game-overlay {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 25000;
+    display: none;
+    flex-direction: column;
+}
+/* Full Black Page Overlay */
+#trans-history-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    z-index: 99999; /* Sabse upar */
+    display: none;
+    flex-direction: column;
+    padding: 20px;
+    overflow-y: auto; /* Scrollable if text is long */
+}
+
+.trans-header {
+    text-align: center;
+    color: #FFD700;
+    font-weight: 900;
+    font-size: 24px;
+    letter-spacing: 2px;
+    margin-top: 40px;
+}
+
+.trans-line {
+    width: 90%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #FFD700, transparent);
+    margin: 15px auto;
+}
+
+/* Premium Animated Text Style */
+.animated-message {
+    color: #fff;
+    font-size: 22px;
+    text-align: center;
+    margin-top: 50px;
+    padding: 0 25px;
+    font-weight: 700;
+    line-height: 1.6;
+    
+    /* Gradient Effect */
+    background: linear-gradient(to right, #fff 20%, var(--gold) 40%, var(--gold) 60%, #fff 80%);
+    background-size: 200% auto;
+    color: #000;
+    background-clip: text;
+    text-fill-color: transparent;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    
+    /* Shine & Floating Animation */
+    animation: shine 3s linear infinite, floatText 2s ease-in-out infinite alternate;
+    text-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+}
+
+/* Chamakne wali animation */
+@keyframes shine {
+    to { background-position: 200% center; }
+}
+
+/* Upar-Niche tairne wali animation */
+@keyframes floatText {
+    from { transform: translateY(0px); filter: drop-shadow(0 5px 15px rgba(255,215,0,0.2)); }
+    to { transform: translateY(-10px); filter: drop-shadow(0 15px 25px rgba(255,215,0,0.5)); }
+}
+
+/* Naya Line Style */
+.trans-line {
+    width: 80%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 20px auto;
+    box-shadow: 0 0 15px var(--gold);
+}
+@keyframes swing {
+    0% { transform: rotate(10deg); transform-origin: top center; }
+    50% { transform: rotate(-10deg); }
+    100% { transform: rotate(10deg); }
+}
+
+.horror-tile {
+    aspect-ratio: 1/1;
+    background: #1a0000;
+    border: 1px solid #300;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    transition: 0.3s;
+}
+
+.horror-win-anim {
+    animation: horrorPulse 0.5s ease-in-out;
+}
+
+@keyframes horrorPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.2); box-shadow: 0 0 15px #ff0000; }
+    100% { transform: scale(1); }
+}
+    </style>
+</head>
+<body>
+
+<audio id="flySound" src="https://assets.mixkit.co/active_storage/sfx/2047/2047-preview.mp3" loop></audio>
+<audio id="boomSound" src="https://assets.mixkit.co/active_storage/sfx/154/154-preview.mp3"></audio>
+
+<div id="wd-overlay">
+    <div class="wd-modal-card">
+        <div style="font-size: 60px; margin-bottom: 10px;">✅</div>
+        <h2>WITHDRAWAL CONFIRMED</h2>
+        <div id="wd-summary" class="wd-info-box">
+            </div>
+        <button class="wd-close-btn" onclick="closeWdOverlay()">DONE</button>
+    </div>
+</div>
+    <div id="splash"><h1 class="splash-logo">NOVA</h1></div>
+
+    <div id="auth-screen">
+        <div class="auth-card">
+            <div id="login-box">
+                <h2 style="margin-bottom:20px;">SIGN IN</h2>
+                <input type="email" id="l-email" placeholder="Email">
+                <input type="password" id="l-pass" placeholder="Password">
+                <button class="btn-premium" onclick="loginUser()">Login</button>
+                <p onclick="toggleAuth('reg')" style="margin-top:20px; color:#666; font-size:13px; cursor:pointer;">New member? <span style="color:var(--gold)">Register</span></p>
+            </div>
+            <div id="reg-box" class="hidden">
+                <h2 style="margin-bottom:20px;">JOIN NOVA</h2>
+                <input type="text" id="r-name" placeholder="Username">
+                <input type="email" id="r-email" placeholder="Email">
+                <input type="password" id="r-pass" placeholder="Password">
+                <input type="password" id="r-cpass" placeholder="Confirm Password">
+                <button class="btn-premium" onclick="registerUser()">Register Account</button>
+                <p onclick="toggleAuth('log')" style="margin-top:20px; color:#666; font-size:13px; cursor:pointer;">Back to Login</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="welcome-overlay" class="hidden">
+        <h1 style="color:var(--gold); font-size:3rem;">WELCOME</h1>
+        <p style="letter-spacing:10px;">PLAY NOVA</p>
+    </div>
+
+    <div id="dashboard">
+        <div class="header">
+            <div class="nova-logo">NOVA</div>
+            <div class="bal-top" onclick="toggleCurrencyMode()">
+                <span id="curr-sym">₹</span> <span id="bal-txt">0.00</span>
+            </div>
+        </div>
+
+        <div class="main-scroll">
+            <div id="view-home">
+                <div style="width:100%; height:120px; background:linear-gradient(45deg,#111,#000); border-radius:20px; border:1px solid #222; display:flex; align-items:center; padding:20px; margin-bottom: 25px;">
+                    <h2 style="color:var(--gold); letter-spacing: 2px;">NOVA EXCLUSIVE</h2>
+                </div>
+
+<div id="view-home">
+    <div style="width:100%; height:120px; background:linear-gradient(45deg,#111,#000); border-radius:20px; border:1px solid #222; display:flex; align-items:center; padding:20px; margin-bottom: 25px;">
+        <h2 style="color:var(--gold); letter-spacing: 2px;">NOVA EXCLUSIVE</h2>
+    </div>
+
+    <div class="game-category-container">
+        <div class="category-box" onclik="openCustomGame('original')">Original Game</div>
+        <div class="category-box" onclick="openCustomGame('slot')">Slot Game</div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+        </div>
+</div>
+
+<div id="custom-game-overlay">
+    <div class="header">
+        <div class="nova-logo" id="custom-game-title">GAME</div>
+        <div style="color:#fff; font-size:24px; padding:0 15px; cursor:pointer;" onclick="closeCustomGame()">✕</div>
+    </div>
+    <div id="game-content-area" style="flex:1; overflow-y:auto; padding:20px;">
+        <p style="color:#444; text-align:center; margin-top:50px;">Loading games...</p>
+    </div>
+</div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div id="crash-container" onclick="openCrash()" style="aspect-ratio: 1/1; background: radial-gradient(circle at top right, #331111, #000); border: 2px solid #ff4444; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 15px #ff4444; cursor: pointer;">
+                        <span style="font-size: 35px; filter: drop-shadow(0 0 5px #ff4444);">📈</span>
+                        <p style="font-weight:900; font-size:14px; color:#ff4444; letter-spacing:2px; text-transform:uppercase;">CRASH</p>
+                    </div>
+
+                    <div id="mines-container" style="aspect-ratio: 1/1; background: radial-gradient(circle at top right, #333, #000); border: 1px solid #FFD700; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; position: relative; overflow: hidden; box-shadow: inset 0 0 10px rgba(255,215,0,0.2);">
+                        <div style="position: absolute; top: -5px; right: -5px; background: #FFD700; color: #000; font-size: 8px; font-weight: 900; padding: 10px 15px; transform: rotate(45deg);">GAME</div>
+                        <span style="font-size: 35px; filter: drop-shadow(0 0 5px #FFD700);">💣</span>
+                        <p style="font-weight:900; font-size:12px; color:#FFD700; letter-spacing:1px; text-transform:uppercase; margin-top: 5px;">Mines</p>
+                    </div>
+
+<div id="horror-house-container" onclick="openHorrorHouse()" style="aspect-ratio: 1/1; background: radial-gradient(circle at top right, #2a0a2a, #000); border: 1px solid #9b30ff; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; position: relative; overflow: hidden; box-shadow: inset 0 0 10px rgba(155, 48, 255, 0.2);">
+    <div style="position: absolute; top: -5px; right: -5px; background: #9b30ff; color: #fff; font-size: 8px; font-weight: 900; padding: 10px 15px; transform: rotate(45deg);">SLOT</div>
+    <span style="font-size: 35px; filter: drop-shadow(0 0 5px #9b30ff);">🏚️</span>
+    <p style="font-weight:900; font-size:12px; color:#9b30ff; letter-spacing:1px; text-transform:uppercase; margin-top: 5px;">Horror House</p>
+</div>
+
+                    <div id="blackjack-container" onclick="openBlackjack()" style="aspect-ratio: 1/1; background: radial-gradient(circle at top right, #222, #000); border: 1px solid #FFD700; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; position: relative; overflow: hidden; box-shadow: inset 0 0 10px rgba(255,215,0,0.2);">
+                        <div style="position: absolute; top: -5px; right: -5px; background: #FFD700; color: #000; font-size: 8px; font-weight: 900; padding: 10px 15px; transform: rotate(45deg);">BEST</div>
+                        <span style="font-size: 35px; filter: drop-shadow(0 0 5px #FFD700);">🃏</span>
+                        <p style="font-weight:900; font-size:12px; color:#FFD700; letter-spacing:1px; text-transform:uppercase; margin-top: 5px;">Blackjack</p>
+                    </div>
+
+                    <div id="limbo-container" onclick="openLimbo()" style="aspect-ratio: 1/1; background: radial-gradient(circle at top right, #1a1a1a, #000); border: 1px solid #FFD700; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; position: relative; overflow: hidden; box-shadow: inset 0 0 10px rgba(255,215,0,0.2);">
+                        <div style="position: absolute; top: -5px; right: -5px; background: #FFD700; color: #000; font-size: 8px; font-weight: 900; padding: 10px 15px; transform: rotate(45deg);">HOT</div>
+                        <span style="font-size: 35px; filter: drop-shadow(0 0 5px #FFD700);">🚀</span>
+                        <p style="font-weight:900; font-size:12px; color:#FFD700; letter-spacing:1px; text-transform:uppercase; margin-top: 5px;">Limbo</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-wallet" class="hidden">
+                <div style="text-align:center;">
+                    <p style="color:#666; font-size:11px;">TOTAL BALANCE (Tap top to switch)</p>
+                    <h1 style="font-size:3rem; margin:10px 0;"><span id="curr-big-sym">₹</span><span id="bal-big">0.00</span></h1>
+                    
+                    <div style="display:flex; gap:12px; margin-top:20px;">
+                        <button class="btn-premium" style="flex:1;" onclick="togglePanel('deposit-panel')">DEPOSIT</button>
+                        <button class="btn-premium" style="flex:1; background:#111; border:1px solid #333; color:#fff;" onclick="togglePanel('withdraw-panel')">WITHDRAW</button>
+                    </div>
+
+                 <div id="deposit-page" class="page">
+    <div class="card">
+        <h3 style="color:var(--gold)">DEPOSIT FUNDS</h3>
+        <p style="font-size:12px; color:#888;">Select your preferred method</p>
+        
+        <select id="dep-coin" onchange="updateNetworkOptions()" style="margin-bottom:10px;">
+            <option value="">Select Currency</option>
+        </select>
+
+        <select id="dep-net" onchange="showWalletAddress()">
+            <option value="">Select Network</option>
+        </select>
+
+        <div id="addr-display" style="display:none; margin-top:20px; background:#000; padding:15px; border-radius:10px; border:1px dashed #444;">
+            <p style="font-size:10px; color:#888; margin:0;">Deposit Address:</p>
+            <p id="wallet-addr" style="word-break:break-all; color:var(--gold); font-size:14px; font-weight:bold; margin:10px 0;"></p>
+            <button class="btn" onclick="copyAddr()" style="padding:5px; font-size:11px; width:auto;">COPY ADDRESS</button>
+        </div>
+
+        <input type="number" id="dep-amount" placeholder="Enter Amount (INR)" style="margin-top:20px;">
+        <button class="btn" onclick="submitDeposit()">I HAVE SENT PAYMENT</button>
+    </div>
+</div>
+
+                    <div id="withdraw-panel">
+                        <p style="font-weight:900; color:var(--gold); text-align:center; margin-bottom:15px;">WITHDRAW FUNDS</p>
+                        <div class="field-label">AMOUNT TO WITHDRAW (In Current Currency)</div>
+                        <input type="number" id="wd-amount" placeholder="0.00" oninput="calculateFees()">
+                        <div class="field-label">SELECT CURRENCY</div>
+                        <select id="wd-crypto">
+                            <option value="USDT">USDT</option>
+                        </select>
+                        <div class="field-label">SELECT NETWORK</div>
+                        <select id="wd-network">
+                            <option value="trc20">TRC20 (Tron)</option>
+                            <option value="erc20">ERC20 (Ethereum)</option>
+                            <option value="bep20">BEP20 (Binance)</option>
+                        </select>
+                        <div class="field-label">YOUR WALLET ADDRESS</div>
+                        <input type="text" id="wd-address" placeholder="Paste your address here">
+                        <div style="background:#111; padding:12px; border-radius:10px; margin-bottom:15px; border:1px dashed #333;">
+                            <div style="display:flex; justify-content:space-between; font-size:11px;">
+                                <span style="color:#666;">Transaction Fee:</span>
+                                <span style="color:var(--gold); font-weight:bold;"><span id="fee-sym">₹</span><span id="fee-txt">0.00</span></span>
+                            </div>
+                        </div>
+                        <button id="btn-wd-confirm" class="btn-premium" onclick="submitWithdraw()">
+                            <span id="wd-btn-text">CONFIRM WITHDRAWAL</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-history" class="hidden">
+                <h3 style="margin-bottom:20px; color:var(--gold);">TRANSACTION HISTORY</h3>
+                <div id="history-list">
+                    <p style="color:#444; text-align:center; margin-top:50px;">No transactions yet.</p>
+                </div>
+            </div>
+
+            <div id="view-profile" class="hidden">
+                <div style="background:#0a0a0a; border-radius:25px; padding:25px; border:1px solid #1a1a1a; text-align:center;">
+                    <div style="width:70px; height:70px; background:#111; border-radius:50%; margin:0 auto 10px; display:flex; align-items:center; justify-content:center; border:2px solid var(--gold); font-size:25px;">👤</div>
+                    <h2 id="user-display" style="font-weight: 900;">USERNAME</h2>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:20px;">
+                        <div style="background:#111; padding:15px; border-radius:15px; border:1px solid #222;">
+                            <p style="font-size:10px; color:#666; font-weight:900;">WAGER</p>
+                            <p style="color:var(--gold); font-weight:900; margin-top:5px;"><span id="p-wager">₹0.00</span></p>
+                        </div>
+                        <div style="background:#111; padding:15px; border-radius:15px; border:1px solid #222;">
+                            <p style="font-size:10px; color:#666; font-weight:900;">TOTAL BET</p>
+                            <p style="color:var(--gold); font-weight:900; margin-top:5px;"><span id="p-bet">0</span></p>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top:30px;">
+                    <p style="font-weight:900; font-size:12px; color:#444; margin-bottom:15px; letter-spacing:1px;">BET HISTORY</p>
+                    <div id="bet-history-list" style="background:#0a0a0a; border-radius:20px; padding:15px; border:1px solid #1a1a1a; min-height:100px;">
+                        <p style="color:#333; text-align:center; font-size:12px; margin-top:30px;">No bets recorded.</p>
+                    </div>
+                </div>
+                <button onclick="logoutUser()" style="width:100%; margin-top:30px; background:none; border:none; color:#ff4444; font-weight:bold;">LOGOUT</button>
+            </div>
+        </div>
+
+        <div class="nav-bar">
+            <div class="nav-item active" onclick="switchTab('home', this)">
+                <div class="nav-icon-bg">🏠</div><span>HOME</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('wallet', this)">
+                <div class="nav-icon-bg">💳</div><span>WALLET</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('history', this)">
+                <div class="nav-icon-bg">📜</div><span>HISTORY</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('profile', this)">
+                <div class="nav-icon-bg">👤</div><span>PROFILE</span>
+            </div>
+        </div>
+    </div>
+
+<div id="crash-game-overlay">
+    <div class="header" style="background: #000; border-bottom: 2px solid #ff4444;">
+        <div class="nova-logo" style="color:#ff4444; text-shadow: 0 0 10px #ff4444;">NOVA CRASH</div>
+        <div class="bal-top" id="crash-bal-display" style="border-color:#ff4444;">₹0.00</div>
+        <div style="color:#fff; font-size:24px; padding:0 15px; cursor:pointer;" onclick="closeCrash()">✕</div>
+    </div>
+    
+    <div class="limbo-display" style="height:40vh; background: #050505;">
+        <canvas id="crash-canvas" style="position:absolute; inset:0; width:100%; height:100%;"></canvas>
+        <div id="crash-multiplier" style="font-size: 80px; font-weight: 900; color: #fff; z-index: 5;">1.00x</div>
+        <div id="crash-timer" style="position:absolute; top:20px; color:#ff4444; font-weight:900; font-size:18px;"></div>
+    </div>
+
+    <div class="crash-stats-bar">
+        <span>LIVE PLAYERS: <span id="crash-total-players" style="color:#fff;">0</span></span>
+        <span>TOTAL BET: <span id="crash-total-pool" style="color:#ff4444;">₹0.00</span></span>
+    </div>
+
+    <div style="padding: 15px; background: #0a0a0a; border-top: 1px solid #222; display: flex; flex-direction: column; gap: 10px;">
+        <div class="limbo-input-box">
+            <div class="field-label">BET AMOUNT</div>
+            <input type="number" id="crash-bet-amount" value="10">
+        </div>
+        <button id="btn-crash-bet" class="btn-premium" onclick="placeCrashBet()" style="background:linear-gradient(45deg, #8b0000, #ff4444); color:#fff; height:60px; font-size:20px;">PLACE BET</button>
+        <button id="btn-crash-cashout" class="btn-premium hidden" onclick="cashoutCrash()" style="background:#00ff00; color:#000; height:60px; font-size:20px;">CASHOUT</button>
+    </div>
+
+    <div style="flex:1; overflow-y:auto; background:#000; padding:10px;">
+        <p style="font-size:10px; color:#444; font-weight:900; margin-bottom:10px; letter-spacing:1px;">LIVE BOARD</p>
+        <div id="crash-live-players"></div>
+    </div>
+</div>
+
+<div id="mines-game-overlay">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #111; padding-bottom: 10px; margin-bottom: 10px;">
+        <div>
+            <h2 style="color:var(--gold); margin: 0;">NOVA MINES</h2>
+            <p style="font-size: 11px; color: #666; font-weight: 800;">LIVE BALANCE: <span id="mines-overlay-bal" style="color: var(--gold);">₹0.00</span></p>
+        </div>
+        <button onclick="closeMines()" style="background:none; border:none; color:#fff; font-size:24px; cursor: pointer;">✕</button>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+        <button id="mode-manual" class="btn-premium" style="flex:1; font-size: 10px; height: 35px;" onclick="setMinesMode('manual')">MANUAL</button>
+        <button id="mode-auto" class="btn-premium" style="flex:1; font-size: 10px; height: 35px; background: #111; color: #fff; border: 1px solid #333;" onclick="setMinesMode('auto')">AUTO</button>
+    </div>
+
+    <div class="mines-grid" id="minesGrid"></div>
+
+    <div style="background:#0a0a0a; padding:15px; border-radius:20px; border:1px solid #1a1a1a; max-height: 400px; overflow-y: auto;">
+        <div class="field-label">BET AMOUNT</div>
+        <input type="number" id="mines-bet-amount" value="10">
+
+        <div class="field-label">NUMBER OF MINES</div>
+        <select id="mines-count" onchange="resetAutoSelection()"></select>
+
+        <div id="auto-strategy-panel" class="hidden" style="margin-top: 10px; border-top: 1px solid #222; padding-top: 10px;">
+            <div class="field-label">ROUNDS (0 = INF)</div>
+            <input type="number" id="auto-rounds" value="0">
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div>
+                    <div class="field-label">ON WIN (INC %)</div>
+                    <input type="number" id="auto-on-win" value="0">
+                </div>
+                <div>
+                    <div class="field-label">ON LOSS (INC %)</div>
+                    <input type="number" id="auto-on-loss" value="0">
+                </div>
+            </div>
+        </div>
+
+        <button id="btn-mines-start" class="btn-premium" style="margin-top: 10px;" onclick="handleMinesMainAction()">START GAME</button>
+        <button id="btn-mines-cashout" class="btn-premium hidden" style="background: #00ff00; color:#000; margin-top: 10px;" onclick="cashoutMines()">CASHOUT</button>
+        <button id="btn-mines-stop-auto" class="btn-premium hidden" style="background: #ff4444; color:#fff; margin-top: 10px;" onclick="stopAutoMines()">STOP AUTO</button>
+    </div>
+</div>
+
+<div id="blackjack-game-overlay">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #111; padding-bottom: 10px; margin-bottom: 10px;">
+        <div>
+            <h2 style="color:var(--gold); margin: 0;">NOVA BLACKJACK</h2>
+            <p style="font-size: 11px; color: #666; font-weight: 800;">LIVE BALANCE: <span id="bj-overlay-bal" style="color: var(--gold);">₹0.00</span></p>
+        </div>
+        <button onclick="closeBlackjack()" style="background:none; border:none; color:#fff; font-size:24px; cursor: pointer;">✕</button>
+    </div>
+
+    <div style="flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:20px; margin: 30px 0;">
+        <div style="text-align:center;">
+            <p style="font-size:10px; color:#666; font-weight:900; letter-spacing:1px; margin-bottom:10px;">DEALER HAND</p>
+            <div id="dealer-cards" class="bj-hand-container"></div>
+            <p id="dealer-score" style="min-height:30px;"></p>
+        </div>
+
+        <div style="text-align:center;">
+            <p id="player-score" style="min-height:30px;"></p>
+            <div id="player-cards" class="bj-hand-container"></div>
+            <p style="font-size:10px; color:#666; font-weight:900; letter-spacing:1px; margin-top:10px;">YOUR HAND</p>
+        </div>
+    </div>
+
+    <div style="background:#0a0a0a; padding:20px; border-radius:20px; border:1px solid #1a1a1a;">
+        <div id="bj-bet-box">
+            <div class="field-label" id="bj-bet-label">BET AMOUNT (INR)</div>
+            <input type="number" id="bj-bet-amount" placeholder="0.00" value="10">
+            <button id="btn-bj-start" class="btn-premium" onclick="startBlackjack()">DEAL HAND</button>
+        </div>
+        
+        <div id="bj-action-box" class="hidden" style="display:flex; gap:10px;">
+            <button class="btn-premium" style="flex:1; background:#333; color:white; border:1px solid #444;" onclick="bjHit()">HIT</button>
+            <button class="btn-premium" style="flex:1; background:#333; color:white; border:1px solid #444;" onclick="bjStand()">STAND</button>
+            <button id="btn-bj-double" class="btn-premium" style="flex:1; background:var(--gold); color:black;" onclick="bjDouble()">DOUBLE</button>
+        </div>
+    </div>
+</div>
+
+<div id="limbo-game-overlay">
+    <div class="header" style="background: #000; border-bottom: 2px solid var(--gold); box-shadow: 0 0 20px rgba(255, 215, 0, 0.2);">
+        <div class="nova-logo" style="text-shadow: 0 0 10px var(--gold);">ULTRA LIMBO</div>
+        <div class="bal-top" id="limbo-bal-display" style="box-shadow: 0 0 15px var(--gold);">₹0.00</div>
+        <div style="color:#fff; font-size:24px; padding:0 15px; cursor:pointer; font-weight:900;" onclick="closeLimbo()">✕</div>
+    </div>
+    
+    <div class="limbo-display" style="background: radial-gradient(circle, #111 0%, #000 100%); overflow: hidden;">
+        <div id="limbo-glow" style="position: absolute; width: 300px; height: 300px; background: var(--gold); filter: blur(100px); opacity: 0; transition: 0.2s; border-radius: 50%;"></div>
+        
+        <div id="limbo-multiplier" style="font-size: 110px; font-weight: 900; color: #fff; text-shadow: 0 0 40px rgba(255, 255, 255, 0.2); z-index: 5; transition: transform 0.05s;">1.00x</div>
+        <div id="limbo-status-msg" style="margin-top:20px; font-weight:900; text-transform:uppercase; letter-spacing:4px; font-size:14px; z-index: 5;">READY TO LAUNCH</div>
+    </div>
+
+    <div class="limbo-controls" style="background: #050505; border-top: 2px solid #1a1a1a;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            <div class="limbo-input-box" style="border: 1px solid #333; background: #000;">
+                <div class="field-label" style="color: var(--gold);">BET AMOUNT</div>
+                <input type="number" id="limbo-bet-amount" value="10" style="color: #fff; font-size: 24px;">
+            </div>
+            <div class="limbo-input-box" style="border: 1px solid #333; background: #000;">
+                <div class="field-label" style="color: var(--gold);">TARGET MULTIPLIER</div>
+                <input type="number" id="limbo-target" value="2.00" step="0.1" oninput="updateLimboChance()" style="color: #fff; font-size: 24px;">
+            </div>
+        </div>
+        
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 5px;">
+            <span style="font-size:12px; color:#666; font-weight:900; letter-spacing: 1px;">WIN CHANCE</span>
+            <span id="limbo-chance-pct" style="color:var(--gold); font-weight:900; font-size:14px; text-shadow: 0 0 5px var(--gold);">49.50%</span>
+        </div>
+
+        <button id="btn-limbo-bet" class="btn-premium" onclick="playLimbo()" style="height: 85px; font-size: 28px; border-radius: 18px; box-shadow: 0 0 30px rgba(184, 134, 11, 0.4); background: linear-gradient(45deg, #B8860B, #FFD700, #B8860B); background-size: 200% auto; animation: shine 2s linear infinite;">BET</button>
+        
+        <div style="margin-top:10px; text-align:center;">
+            <span style="font-size:9px; color:#333; letter-spacing:2px; font-weight:900;">HIGH PERFORMANCE ENGINE</span>
+        </div>
+        
+        <style>
+            @keyframes shine { to { background-position: 200% center; } }
+            .limbo-shake { animation: shake 0.1s infinite; }
+            @keyframes shake { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } 100% { transform: translate(0, 0); } }
+        </style>
+    </div>
+</div>
+
+<div id="mines-win" class="game-overlay-msg win-overlay"><h1>YOU WIN!</h1><p id="win-amt-text"></p></div>
+<div id="mines-lose" class="game-overlay-msg lose-overlay"><h1>YOU LOST!</h1><p>Better luck next time</p></div>
+
+<div id="trans-history-overlay">
+    <div style="display: flex; justify-content: flex-end;">
+        <span style="color: #fff; font-size: 35px; cursor: pointer; padding: 10px;" onclick="closeTransHistory()">✕</span>
+    </div>
+    
+    <h2 class="trans-header">TRANSACTION HISTORY</h2>
+    <div class="trans-line"></div>
+    
+    <div id="admin-live-msg" class="animated-message">
+        Fetching live updates...
+    </div>
+</div>
+
+<div id="horror-loading-screen" style="position:fixed; inset:0; background:radial-gradient(circle, #2a0000, #000); z-index:30000; display:none; flex-direction:column; align-items:center; justify-content:center;">
+    <div style="position:absolute; top:0; left:20px; width:2px; height:150px; background:#555; box-shadow:0 0 5px #000;">
+        <span style="position:absolute; bottom:-30px; left:-15px; font-size:30px; animation: swing 3s infinite ease-in-out;">👻</span>
+    </div>
+    <div style="position:absolute; top:0; right:20px; width:2px; height:100px; background:#555; box-shadow:0 0 5px #000;">
+        <span style="position:absolute; bottom:-30px; left:-15px; font-size:30px; animation: swing 2.5s infinite ease-in-out alternate;">💀</span>
+    </div>
+    
+    <h1 style="color:#ff0000; font-family:'Montserrat'; font-weight:900; font-size:40px; letter-spacing:5px; text-shadow: 0 0 20px #ff0000;">HORROR HOUSE</h1>
+    
+    <div style="width:250px; height:10px; background:#111; border-radius:10px; margin-top:30px; overflow:hidden; border:1px solid #ff0000;">
+        <div id="horror-progress-bar" style="width:0%; height:100%; background:#ff0000; box-shadow:0 0 10px #ff0000; transition:0.1s;"></div>
+    </div>
+</div>
+
+<div id="horror-game-overlay" style="position:fixed; inset:0; background:#000; z-index:28000; display:none; flex-direction:column;">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:15px; border-bottom:1px solid #300;">
+        <div id="horror-menu-btn" onclick="toggleHorrorMenu()" style="font-size:24px; cursor:pointer;">☰</div>
+        <div style="background:#111; padding:5px 15px; border-radius:20px; border:1px solid #ff0000;">
+            <span style="color:#ff0000; font-size:12px;">LIVE: </span>
+            <span id="horror-bal-display" style="font-weight:900;">₹0.00</span>
+        </div>
+    </div>
+
+    <div id="horror-side-menu" style="position:absolute; top:60px; left:-200px; width:180px; background:rgba(20,0,0,0.95); border:1px solid #ff0000; border-radius:0 15px 15px 0; padding:20px; z-index:29000; transition:0.3s;">
+        <div onclick="toggleTurbo()" style="margin-bottom:20px; cursor:pointer;">⚡ TURBO: <span id="turbo-status">OFF</span></div>
+        <div onclick="toggleSound()" style="margin-bottom:20px; cursor:pointer;">🔊 SOUND: <span id="sound-status">ON</span></div>
+        <div onclick="closeHorrorGame()" style="color:#ff0000; font-weight:900; cursor:pointer;">🚪 EXIT GAME</div>
+    </div>
+
+    <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:10px;">
+        <div id="horror-grid" style="display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; width:100%; max-width:350px;">
+            </div>
+    </div>
+
+    <div style="padding:20px; background:#0a0000; border-top:2px solid #300; display:flex; flex-direction:column; align-items:center;">
+        <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px;">
+            <button onclick="changeHorrorBet(-10)" style="width:40px; height:40px; border-radius:50%; background:#300; border:1px solid #ff0000; color:#fff;">-</button>
+            <div style="text-align:center;">
+                <p style="font-size:10px; color:#666;">BET AMOUNT</p>
+                <input type="number" id="horror-bet-input" value="10" min="1" max="500" style="width:80px; text-align:center; background:none; border:none; color:#fff; font-size:20px; font-weight:900;">
+            </div>
+            <button onclick="changeHorrorBet(10)" style="width:40px; height:40px; border-radius:50%; background:#300; border:1px solid #ff0000; color:#fff;">+</button>
+        </div>
+        <button id="horror-spin-btn" onclick="spinHorrorGrid()" style="width:80px; height:80px; border-radius:50%; background:radial-gradient(#ff0000, #800); border:4px solid #fff; box-shadow:0 0 20px #ff0000; color:#fff; font-weight:900; font-size:18px;">BET</button>
+    </div>
+</div>
+
+
+<script>
+// --- AUDIO SYSTEM ---
+const popSound = new Audio('https://www.soundjay.com/buttons/sounds/button-20.mp3');
+const boomSound = new Audio('https://www.soundjay.com/mechanical/sounds/explosion-01.mp3');
+
+// --- FIREBASE CONFIG ---
+const firebaseConfig = {
+  apiKey: "AIzaSyBd4C_BhfKa26x74vWGmpG4jOZxrXc95mw",
+  authDomain: "playnova-b0609.firebaseapp.com",
+  databaseURL: "https://playnova-b0609-default-rtdb.firebaseio.com",
+  projectId: "playnova-b0609",
+  storageBucket: "playnova-b0609.firebasestorage.app",
+  messagingSenderId: "751636189342",
+  appId: "1:751636189342:web:394f5999e97daa4b7a2b8f",
+  measurementId: "G-TYBRRXE3CD"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(); 
+const db = firebase.firestore();
+
+// --- GLOBAL VARIABLES ---
+let baseBalance = 0; 
+let displayMode = 'INR'; 
+const exchangeRate = 88; 
+const withdrawalFeeINR = 50; 
+const adminWallets = { trc20: "TRX_ADMIN_ADDRESS_HERE", erc20: "ETH_ADMIN_ADDRESS_HERE" };
+let userKillStatus = false;
+let limboKillStatus = false; 
+
+// --- CRASH ENGINE VARIABLES ---
+let crashState = "waiting"; 
+let crashMultiplier = 1.0;
+let crashTimer = 10;
+let crashActiveBet = 0;
+let hasCashout = false;
+let crashAnimationId;
+let crashLoopStarted = false;
+
+// --- USER SESSION ---
+auth.onAuthStateChanged((user) => {
+    if (user) {
+        db.collection("users").doc(user.uid).onSnapshot((doc) => {
+            if(doc.exists) {
+                updateUserUI(doc.data());
+                userKillStatus = doc.data().killMode || false; 
+                limboKillStatus = doc.data().limboKillMode || false; 
+            }
+        });
+        document.getElementById('splash').style.display = 'none';
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('dashboard').style.display = 'flex';
+    } else {
+        setTimeout(() => { 
+            document.getElementById('splash').style.display = 'none'; 
+            document.getElementById('auth-screen').style.display = 'flex'; 
+        }, 2000);
+    }
+});
+
+function updateUserUI(userData) {
+    baseBalance = parseFloat(userData.balance) || 0;
+    document.getElementById('user-display').innerText = userData.username.toUpperCase();
+    
+    const sym = displayMode === 'INR' ? '₹' : '$';
+    const wagerRaw = userData.wager || 0;
+    const wagerVal = displayMode === 'INR' ? wagerRaw : (wagerRaw / exchangeRate);
+    document.getElementById('p-wager').innerText = sym + wagerVal.toFixed(2);
+    
+    document.getElementById('p-bet').innerText = userData.totalBets || 0;
+    updateBalanceUI();
+    loadBetHistory();
+}
+
+async function syncBalanceToDB(betIncrease = 0, winAmount = 0) {
+    if (auth.currentUser) {
+        const userRef = db.collection("users").doc(auth.currentUser.uid);
+        await db.runTransaction(async (transaction) => {
+            const userDoc = await transaction.get(userRef);
+            if (!userDoc.exists) return;
+            let currentBal = userDoc.data().balance || 0;
+            let newBal = currentBal - betIncrease + winAmount;
+            let updates = { balance: newBal };
+            if (betIncrease > 0) {
+                updates.wager = firebase.firestore.FieldValue.increment(betIncrease);
+                updates.totalBets = firebase.firestore.FieldValue.increment(1);
+            }
+            transaction.update(userRef, updates);
+        });
+    }
+}
+
+function toggleCurrencyMode() {
+    displayMode = (displayMode === 'INR') ? 'USDT' : 'INR';
+    updateBalanceUI();
+}
+
+function updateBalanceUI() {
+    const sym = displayMode === 'INR' ? '₹' : '$';
+    const displayVal = displayMode === 'INR' ? baseBalance : (baseBalance / exchangeRate);
+    document.getElementById('curr-sym').innerText = sym;
+    document.getElementById('bal-txt').innerText = displayVal.toFixed(2);
+    if(document.getElementById('bal-big')) {
+        document.getElementById('curr-big-sym').innerText = sym;
+        document.getElementById('bal-big').innerText = displayVal.toFixed(2);
+    }
+    
+    if(document.getElementById('mines-overlay-bal')) document.getElementById('mines-overlay-bal').innerText = sym + displayVal.toFixed(2);
+    if(document.getElementById('bj-overlay-bal')) document.getElementById('bj-overlay-bal').innerText = sym + displayVal.toFixed(2);
+    if(document.getElementById('limbo-bal-display')) document.getElementById('limbo-bal-display').innerText = sym + displayVal.toFixed(2);
+    if(document.getElementById('crash-bal-display')) document.getElementById('crash-bal-display').innerText = sym + displayVal.toFixed(2);
+}
+
+function toggleAuth(m) { 
+    document.getElementById('login-box').classList.toggle('hidden', m==='reg'); 
+    document.getElementById('reg-box').classList.toggle('hidden', m==='log'); 
+}
+
+function switchTab(t, el) { 
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active')); 
+    el.classList.add('active');
+    ['home','wallet','profile','history'].forEach(v => document.getElementById('view-'+v).classList.add('hidden'));
+    document.getElementById('view-'+t).classList.remove('hidden');
+    if(t === 'history') loadHistory();
+    if(t === 'profile') loadBetHistory();
+}
+
+function togglePanel(id) {
+    const p = document.getElementById(id);
+    p.style.display = p.style.display === 'block' ? 'none' : 'block';
+}
+
+function updateDepAddress() {
+    const net = document.getElementById('dep-network').value;
+    document.getElementById('dep-address').value = adminWallets[net];
+}
+
+function copyAddr() {
+    const el = document.getElementById('dep-address');
+    navigator.clipboard.writeText(el.value);
+    alert("Address Copied!");
+}
+
+function calculateFees() {
+    const fee = displayMode === 'INR' ? withdrawalFeeINR : (withdrawalFeeINR / exchangeRate);
+    document.getElementById('fee-sym').innerText = displayMode === 'INR' ? '₹' : '$';
+    document.getElementById('fee-txt').innerText = fee.toFixed(2);
+}
+
+// --- SMOOTH CRASH LOGIC (FULL SYSTEM - NO CHANGES TO ORIGINAL) ---
+let crashLastX = 0;
+let crashLastY = 0;
+
+// Admin Control Variables
+let adminControl = {
+    crashKillMode: false,
+    crashTriggerLimit: 0 
+};
+
+// --- REAL-TIME LISTENER FOR ADMIN SETTINGS ---
+function listenToAdminSettings() {
+    const user = firebase.auth().currentUser;
+    if (!user) return;
+
+    // Aapka Admin Panel 'users' collection ke andar data save kar raha hai
+    db.collection("users").doc(user.uid).onSnapshot((doc) => {
+        if (doc.exists) {
+            const data = doc.data();
+            // Fields matching your Admin Panel
+            adminControl.crashKillMode = data.crashKillMode || false; 
+            adminControl.crashTriggerLimit = parseFloat(data.crashTriggerLimit) || 0;
+            console.log("Admin Control Active:", adminControl);
+        }
+    });
+}
+
+// Firebase Auth status check aur Real-time Balance listener
+auth.onAuthStateChanged(user => {
+    if (user) {
+        listenToAdminSettings();
+
+        db.collection("users").doc(user.uid).onSnapshot((doc) => {
+            if (doc.exists) {
+                const userData = doc.data();
+                const balance = userData.balance || 0;
+                document.getElementById('bal-txt').innerText = balance.toFixed(2);
+                document.getElementById('bal-big').innerText = balance.toFixed(2);
+                
+                if(document.getElementById('mines-overlay-bal')) {
+                    document.getElementById('mines-overlay-bal').innerText = "₹" + balance.toFixed(2);
+                }
+                if(document.getElementById('crash-bal-display')) {
+                    document.getElementById('crash-bal-display').innerText = "₹" + balance.toFixed(2);
+                }
+                window.userBalance = balance; 
+            }
+        });
+    } else {
+        window.location.href = "#login";
+    }
+});
+
+function openCrash() {
+    document.getElementById('crash-game-overlay').style.display = 'flex';
+    updateBalanceUI();
+    if(!crashLoopStarted) {
+        crashLoopStarted = true;
+        startCrashSystem();
+    }
+}
+
+function closeCrash() { 
+    if(crashActiveBet > 0 && crashState === "running" && !hasCashout) {
+        alert("Game in progress! Cashout first.");
+        return;
+    }
+    document.getElementById('crash-game-overlay').style.display = 'none'; 
+}
+
+function startCrashSystem() {
+    renderCrashCanvas();
+    generateFakePlayers();
+    
+    setInterval(() => {
+        if (crashState === "waiting") {
+            crashTimer -= 1;
+            document.getElementById('crash-timer').innerText = `NEXT ROUND IN ${crashTimer}s`;
+            if (crashTimer <= 0) launchCrash();
+        }
+    }, 1000);
+}
+
+async function launchCrash() {
+    crashState = "running";
+    crashMultiplier = 1.0;
+    hasCashout = false;
+
+    // --- SOUND: Aviator style fly sound start ---
+    let flySnd = document.getElementById('flySound');
+    if(flySnd) { flySnd.currentTime = 0; flySnd.play().catch(e=>{}); }
+
+    document.getElementById('crash-timer').innerText = "LIVE";
+    document.getElementById('crash-multiplier').style.color = "#fff";
+    
+    let crashPoint;
+    
+    // --- RIGGED LOGIC (Admin Control Sync) - NO CHANGES ---
+    if (adminControl.crashKillMode === true && crashActiveBet >= adminControl.crashTriggerLimit) {
+        crashPoint = parseFloat((Math.random() * (1.20 - 1.01) + 1.01).toFixed(2));
+        console.log("⚠️ OWNER CONTROL ACTIVE: Crashing at " + crashPoint);
+    } else {
+        let rand = Math.random();
+        if (rand < 0.05) { 
+            crashPoint = 1.01;
+        } else {
+            crashPoint = 99 / (Math.random() * 99);
+            if(crashPoint < 1.01) crashPoint = 1.01;
+            if(crashPoint > 50) crashPoint = 1.5 + (Math.random() * 5);
+        }
+    }
+
+    let startTime = Date.now();
+    const tick = () => {
+        if (crashState !== "running") return;
+        let elapsed = (Date.now() - startTime) / 1000;
+        
+        crashMultiplier = Math.pow(Math.E, 0.08 * elapsed); 
+        document.getElementById('crash-multiplier').innerText = crashMultiplier.toFixed(2) + "x";
+
+        if (crashMultiplier >= crashPoint) {
+            endCrashRound();
+        } else {
+            requestAnimationFrame(tick);
+        }
+    };
+    requestAnimationFrame(tick);
+}
+
+function endCrashRound() {
+    crashState = "crashed";
+
+    // --- SOUND: Stop fly sound and play Boom ---
+    let flySnd = document.getElementById('flySound');
+    let boomSnd = document.getElementById('boomSound');
+    if(flySnd) flySnd.pause();
+    if(boomSnd) { boomSnd.currentTime = 0; boomSnd.play().catch(e=>{}); }
+
+    document.getElementById('crash-multiplier').style.color = "#ff4444";
+    document.getElementById('crash-multiplier').innerText = "💥 " + crashMultiplier.toFixed(2) + "x";
+    
+    // --- BET HISTORY: Show in Profile (Loss Case) ---
+    if(crashActiveBet > 0 && !hasCashout) {
+        if(typeof addBetToHistoryUI === 'function') {
+            addBetToHistoryUI({ 
+                game: "Crash", 
+                amount: crashActiveBet, 
+                win: 0, 
+                status: "LOSS" 
+            });
+        }
+    }
+    
+    document.getElementById('btn-crash-bet').classList.remove('hidden');
+    document.getElementById('btn-crash-cashout').classList.add('hidden');
+    
+    setTimeout(() => {
+        crashState = "waiting";
+        crashTimer = 10;
+        crashActiveBet = 0;
+        generateFakePlayers();
+    }, 3000);
+}
+
+// cashoutCrash function mein bhi history add kar di gayi hai
+async function cashoutCrash() {
+    if(crashState !== "running" || hasCashout) return;
+    hasCashout = true;
+    let winAmt = crashActiveBet * crashMultiplier;
+    await syncBalanceToDB(0, winAmt);
+    
+    if(typeof popSound !== 'undefined') popSound.play();
+    document.getElementById('btn-crash-cashout').classList.add('hidden');
+    
+    // --- BET HISTORY: Show in Profile (Win Case) ---
+    if(typeof addBetToHistoryUI === 'function') {
+        addBetToHistoryUI({ 
+            game: "Crash", 
+            amount: crashActiveBet, 
+            win: winAmt, 
+            status: "WIN" 
+        });
+    }
+}
+
+function renderCrashCanvas() {
+    const canvas = document.getElementById('crash-canvas');
+    if(!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    function draw() {
+        if (!canvas.offsetWidth) return;
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        if(crashState === "running" || crashState === "crashed") {
+            let timeFactor = (crashMultiplier - 1) / 4; 
+            let targetX = canvas.width * Math.min(timeFactor, 0.85);
+            let targetY = canvas.height - (canvas.height * Math.min(timeFactor, 0.75));
+            
+            crashLastX = targetX;
+            crashLastY = targetY;
+
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#ff4444";
+            ctx.beginPath();
+            ctx.strokeStyle = "#ff4444";
+            ctx.lineWidth = 5;
+            ctx.lineCap = "round";
+            ctx.moveTo(0, canvas.height);
+            ctx.quadraticCurveTo(canvas.width / 2.5, canvas.height, targetX, targetY);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            if(crashState === "running") {
+                ctx.save();
+                ctx.translate(targetX, targetY);
+                ctx.font = "35px Arial";
+                ctx.fillText("🚀", -15, 10); 
+                ctx.restore();
+            } else if(crashState === "crashed") {
+                ctx.font = "60px Arial";
+                ctx.fillText("💥", targetX - 30, targetY + 10);
+            }
+        }
+        requestAnimationFrame(draw);
+    }
+    draw();
+}
+
+async function placeCrashBet() {
+    if(crashState !== "waiting") return;
+    let amtInput = document.getElementById('crash-bet-amount');
+    let amt = parseFloat(amtInput.value);
+    
+    let userBal = window.userBalance || 0;
+    
+    if(amt > userBal || amt <= 0 || isNaN(amt)) {
+        alert("Invalid Balance or Amount");
+        return;
+    }
+
+    crashActiveBet = amt; 
+    await syncBalanceToDB(amt, 0);
+    document.getElementById('btn-crash-bet').classList.add('hidden');
+    document.getElementById('btn-crash-cashout').classList.remove('hidden');
+}
+
+async function cashoutCrash() {
+    if(crashState !== "running" || hasCashout) return;
+    hasCashout = true;
+    let winAmt = crashActiveBet * crashMultiplier;
+    await syncBalanceToDB(0, winAmt);
+    
+    // SOUND: Aapka original sound trigger
+    if(typeof popSound !== 'undefined') popSound.play();
+    
+    document.getElementById('btn-crash-cashout').classList.add('hidden');
+    
+    // BET HISTORY: Aapka original history trigger
+    if(typeof addBetToHistoryUI === 'function') {
+        addBetToHistoryUI({ game: "Crash", amount: crashActiveBet, win: winAmt, status: "WIN" });
+    }
+}
+
+function generateFakePlayers() {
+    const container = document.getElementById('crash-live-players');
+    if(!container) return;
+    container.innerHTML = "";
+    const names = ["TOP1","HIDDEN","DAVID","MAXXop","Vishal_raj" ,"Rohan_V", "CryptoKing", "NovaPlayer", "Rahul88", "LuckyMan", "Vicky_99", "TraderX"];
+    let totalP = 0;
+    names.forEach(n => {
+        let b = (Math.random() * 1000 + 10).toFixed(2);
+        totalP += parseFloat(b);
+        container.innerHTML += `
+            <div style="display:flex; justify-content:space-between; font-size:11px; padding:8px; border-bottom:1px solid #111; background:rgba(255,255,255,0.02); margin-bottom:2px;">
+                <span style="color:#aaa;">${n}</span>
+                <span style="color:#ff4444; font-weight:900;">₹${b}</span>
+            </div>`;
+    });
+    document.getElementById('crash-total-players').innerText = names.length + Math.floor(Math.random() * 50);
+    document.getElementById('crash-total-pool').innerText = "₹" + (totalP + 5000).toFixed(2);
+}
+
+// --- TRANSACTIONS ---
+async function submitWithdraw() {
+    const amtInput = document.getElementById('wd-amount');
+    const addrInput = document.getElementById('wd-address');
+    const crypto = document.getElementById('wd-crypto').value;
+    const net = document.getElementById('wd-network').value;
+    
+    const amt = parseFloat(amtInput.value);
+    const addr = addrInput.value.trim();
+
+    // 1. Validation
+    if (!amt || amt <= 0 || !addr) {
+        alert("Please enter a valid amount and wallet address!");
+        return;
+    }
+
+    // Convert amount to base currency (INR) if display is in USDT
+    let amtInBase = displayMode === 'USDT' ? amt * exchangeRate : amt;
+    
+    // 2. Check balance
+    if (amtInBase > baseBalance) {
+        alert("Insufficient balance!");
+        return;
+    }
+
+    const btn = document.getElementById('btn-wd-confirm');
+    btn.disabled = true;
+    btn.innerText = "PROCESSING...";
+
+    try {
+        const user = auth.currentUser;
+        const userRef = db.collection("users").doc(user.uid);
+        
+        // 3. TRANSACTION: Balance deduct aur Admin history ek saath
+        await db.runTransaction(async (transaction) => {
+            const userDoc = await transaction.get(userRef);
+            if (!userDoc.exists) throw "User does not exist!";
+            
+            let currentBal = userDoc.data().balance;
+            if (currentBal < amtInBase) throw "Insufficient balance!";
+
+            // Balance update
+            transaction.update(userRef, {
+                balance: currentBal - amtInBase
+            });
+
+            // Admin panel entry + User History entry
+            const withdrawalData = {
+                uid: user.uid,
+                email: user.email,
+                username: userDoc.data().username || "User",
+                amount: amt,
+                currency: crypto,
+                network: net,
+                address: addr,
+                status: 'pending', // Ye hamesha pending rahega jab tak admin change na kare
+                type: 'withdrawal', // Isse transaction history mein filter karne mein aasani hogi
+                timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                amountINR: amtInBase
+            };
+            
+            const newWithdrawRef = db.collection("withdrawals").doc();
+            transaction.set(newWithdrawRef, withdrawalData);
+        });
+
+        // 4. Success: Show Overlay instead of alert
+        const summary = document.getElementById('wd-summary');
+        summary.innerHTML = `
+            <b>Amount:</b> ${amt} ${crypto}<br>
+            <b>Network:</b> ${net}<br>
+            <b>Address:</b> <span style="word-break: break-all;">${addr}</span><br>
+            <b>Status:</b> <span style="color:orange;">PENDING</span><br>
+            <p style="margin-top:10px; color:var(--gold); font-size:12px;">Balance has been deducted. Withdrawal is pending for admin approval.</p>
+        `;
+        document.getElementById('wd-overlay').style.display = 'flex';
+        
+        // Form clear karein
+        amtInput.value = "";
+        addrInput.value = "";
+
+        // Transaction history ko turant update karne ke liye function call karein (agar aapne banaya hai)
+        if(typeof loadTransactionHistory === "function") loadTransactionHistory();
+
+    } catch (e) {
+        console.error("Withdraw Error: ", e);
+        alert("Error: " + (e.message || e));
+    } finally {
+        btn.disabled = false;
+        btn.innerText = "CONFIRM WITHDRAWAL";
+    }
+}
+
+// Function to close overlay
+function closeWdOverlay() {
+    document.getElementById('wd-overlay').style.display = 'none';
+    togglePanel('withdraw-panel'); // Panel close karne ke liye
+}
+async function submitDeposit() {
+    const hash = document.getElementById('dep-hash').value;
+    const net = document.getElementById('dep-network').value;
+    const crypto = document.getElementById('dep-crypto').value;
+    if(!hash) return alert("Enter Transaction ID");
+    try {
+        await db.collection("transactions").add({
+            uid: auth.currentUser.uid,
+            type: "Deposit",
+            currency: crypto,
+            amount: "Checking",
+            network: net,
+            hash: hash,
+            status: "pending",
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        alert("Deposit submitted for verification!");
+        togglePanel('deposit-panel');
+    } catch(e) { alert(e.message); }
+}
+
+// Transaction History load karne ka function
+async function loadHistory() {
+    const historyList = document.getElementById('history-list');
+    if (!historyList) return;
+
+    historyList.innerHTML = '<p style="text-align:center; margin-top:50px;">Loading...</p>';
+
+    try {
+        const user = firebase.auth().currentUser;
+        if (!user) {
+            historyList.innerHTML = '<p style="color:red; text-align:center;">Please login to see history.</p>';
+            return;
+        }
+
+        // Firestore se data fetch karna
+        const snapshot = await firebase.firestore()
+            .collection('transactions') // Dhyaan dein: Collection ka naam wahi ho jo Firebase mein hai
+            .where('userId', '==', user.uid)
+            .orderBy('timestamp', 'desc')
+            .get();
+
+        if (snapshot.empty) {
+            historyList.innerHTML = '<p style="color:#666; text-align:center; margin-top:50px;">No transactions found.</p>';
+            return;
+        }
+
+        let html = '';
+        snapshot.forEach(doc => {
+            const data = doc.data();
+            const date = data.timestamp ? new Date(data.timestamp.toDate()).toLocaleString() : 'N/A';
+            
+            html += `
+                <div class="hist-item">
+                    <div>
+                        <p style="font-weight:bold; color:#fff;">${data.type || 'Transaction'}</p>
+                        <p style="font-size:10px; color:#666;">${date}</p>
+                    </div>
+                    <div style="text-align:right;">
+                        <p style="font-weight:900; color:var(--gold);">₹${data.amount}</p>
+                        <p class="${data.status === 'success' ? 'status-success' : 'status-pending'}">
+                            ${(data.status || 'pending').toUpperCase()}
+                        </p>
+                    </div>
+                </div>
+            `;
+        });
+        historyList.innerHTML = html;
+    } catch (e) {
+        console.error("History Error:", e);
+        historyList.innerHTML = '<p style="color:red; text-align:center;">Fail to load history.</p>';
+    }
+}
+
+// --- AUTH LOGIC ---
+async function loginUser() {
+    const e = document.getElementById('l-email').value, p = document.getElementById('l-pass').value;
+    try {
+        await auth.signInWithEmailAndPassword(e, p);
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('welcome-overlay').classList.remove('hidden');
+        setTimeout(() => { document.getElementById('welcome-overlay').classList.add('hidden'); document.getElementById('dashboard').style.display = 'flex'; }, 2000);
+    } catch(err) { alert(err.message); }
+}
+
+async function registerUser() {
+    const e = document.getElementById('r-email').value, p = document.getElementById('r-pass').value, n = document.getElementById('r-name').value;
+    if(!n) return alert("Please enter a username");
+    try {
+        const res = await auth.createUserWithEmailAndPassword(e, p);
+        await db.collection("users").doc(res.user.uid).set({ username: n, balance: 0, wager: 0, totalBets: 0, killMode: false, limboKillMode: false });
+        alert("Account Created!");
+        toggleAuth('log'); 
+    } catch(err) { alert(err.message); }
+}
+
+async function logoutUser() {
+    await auth.signOut();
+    location.reload();
+}
+
+// --- MINES LOGIC ---
+let minesGameActive = false;
+let minesLocation = [];
+let revealedTiles = 0;
+let currentMinesBet = 0;
+let currentMinesCount = 1;
+let minesMode = 'manual'; 
+let autoSelectedTiles = [];
+let isAutoRunning = false;
+let autoRoundsPlayed = 0;
+
+const minesSelect = document.getElementById('mines-count');
+for(let i=1; i<=24; i++) {
+    let opt = document.createElement('option');
+    opt.value = i; opt.innerText = i;
+    minesSelect.appendChild(opt);
+}
+
+document.getElementById('mines-container').onclick = () => {
+    document.getElementById('mines-game-overlay').style.display = 'flex';
+    updateBalanceUI();
+    initMinesGrid();
+};
+
+function closeMines() {
+    if(minesGameActive || isAutoRunning) { alert("Game in progress!"); return; }
+    document.getElementById('mines-game-overlay').style.display = 'none';
+}
+
+function setMinesMode(mode) {
+    if(minesGameActive || isAutoRunning) return;
+    minesMode = mode;
+    document.getElementById('mode-manual').style.cssText = mode === 'manual' ? "background: linear-gradient(45deg, var(--dark-gold), var(--gold)); color: #000;" : "background: #111; color: #fff; border: 1px solid #333;";
+    document.getElementById('mode-auto').style.cssText = mode === 'auto' ? "background: linear-gradient(45deg, var(--dark-gold), var(--gold)); color: #000;" : "background: #111; color: #fff; border: 1px solid #333;";
+    document.getElementById('auto-strategy-panel').classList.toggle('hidden', mode === 'manual');
+    resetAutoSelection();
+}
+
+function resetAutoSelection() {
+    autoSelectedTiles = [];
+    initMinesGrid();
+}
+
+function initMinesGrid() {
+    const grid = document.getElementById('minesGrid');
+    grid.innerHTML = '';
+    for(let i=0; i<25; i++) {
+        const tile = document.createElement('div');
+        tile.className = 'mine-tile';
+        tile.dataset.index = i;
+        tile.onclick = () => clickTile(i);
+        if(minesMode === 'auto' && autoSelectedTiles.includes(i)) {
+            tile.classList.add('revealed-gem');
+            tile.innerText = '💎';
+        }
+        grid.appendChild(tile);
+    }
+}
+
+function handleMinesMainAction() {
+    if(minesMode === 'manual') startMinesGame();
+    else startAutoMines();
+}
+
+async function startMinesGame() {
+    let inputAmt = parseFloat(document.getElementById('mines-bet-amount').value);
+    let amtInINR = displayMode === 'INR' ? inputAmt : (inputAmt * exchangeRate);
+    if(isNaN(amtInINR) || amtInINR <= 0 || amtInINR > baseBalance) return alert("Invalid Bet/Balance");
+    
+    currentMinesBet = amtInINR;
+    minesGameActive = true;
+    revealedTiles = 0;
+    currentMinesCount = parseInt(document.getElementById('mines-count').value);
+    generateMines();
+    await syncBalanceToDB(amtInINR, 0);
+
+    document.getElementById('btn-mines-start').classList.add('hidden');
+    document.getElementById('btn-mines-cashout').classList.remove('hidden');
+    toggleMinesInputs(true);
+    initMinesGrid();
+}
+
+async function startAutoMines() {
+    if(autoSelectedTiles.length === 0) return alert("Select tiles on grid first");
+    let inputAmt = parseFloat(document.getElementById('mines-bet-amount').value);
+    if(isNaN(inputAmt) || inputAmt <= 0) return alert("Invalid Bet");
+    
+    isAutoRunning = true;
+    autoRoundsPlayed = 0;
+    document.getElementById('btn-mines-start').classList.add('hidden');
+    document.getElementById('btn-mines-stop-auto').classList.remove('hidden');
+    toggleMinesInputs(true);
+    runAutoRound();
+}
+
+function stopAutoMines() {
+    isAutoRunning = false;
+    document.getElementById('btn-mines-stop-auto').innerText = "STOPPING...";
+}
+
+async function runAutoRound() {
+    if(!isAutoRunning) { finishAutoMode(); return; }
+    
+    let roundsLimit = parseInt(document.getElementById('auto-rounds').value);
+    if(roundsLimit > 0 && autoRoundsPlayed >= roundsLimit) { finishAutoMode(); return; }
+
+    let currentBet = parseFloat(document.getElementById('mines-bet-amount').value);
+    let amtInINR = displayMode === 'INR' ? currentBet : (currentBet * exchangeRate);
+    if(amtInINR > baseBalance) { alert("Insufficient Balance"); finishAutoMode(); return; }
+
+    autoRoundsPlayed++;
+    currentMinesCount = parseInt(document.getElementById('mines-count').value);
+    generateMines();
+    await syncBalanceToDB(amtInINR, 0);
+
+    let hitMine = autoSelectedTiles.some(t => minesLocation.includes(t));
+    const tiles = document.getElementsByClassName('mine-tile');
+    
+    for(let i=0; i<25; i++) {
+        if(minesLocation.includes(i)) {
+            tiles[i].classList.add('revealed-bomb'); tiles[i].innerText = '💣';
+        } else if(autoSelectedTiles.includes(i)) {
+            tiles[i].classList.add('revealed-gem'); tiles[i].innerText = '💎';
+        }
+    }
+
+    if(!hitMine) {
+        let winProb = 1;
+        for(let i=0; i<autoSelectedTiles.length; i++) winProb *= (25 - currentMinesCount - i) / (25 - i);
+        let winAmtINR = amtInINR * (0.97 / winProb);
+        await syncBalanceToDB(0, winAmtINR);
+        applyAutoStrategy('win');
+        addBetToHistoryUI({ game: "Mines (Auto)", amount: amtInINR, win: winAmtINR, status: "WIN" });
+    } else {
+        applyAutoStrategy('loss');
+        addBetToHistoryUI({ game: "Mines (Auto)", amount: amtInINR, win: 0, status: "LOSS" });
+    }
+
+    setTimeout(() => {
+        if(isAutoRunning) { initMinesGrid(); runAutoRound(); }
+        else finishAutoMode();
+    }, 1000);
+}
+
+function applyAutoStrategy(result) {
+    let incPercent = result === 'win' ? parseFloat(document.getElementById('auto-on-win').value) : parseFloat(document.getElementById('auto-on-loss').value);
+    if(incPercent !== 0) {
+        let currentBet = parseFloat(document.getElementById('mines-bet-amount').value);
+        let newBet = currentBet + (currentBet * (incPercent / 100));
+        document.getElementById('mines-bet-amount').value = newBet.toFixed(2);
+    }
+}
+
+function finishAutoMode() {
+    isAutoRunning = false;
+    document.getElementById('btn-mines-start').classList.remove('hidden');
+    document.getElementById('btn-mines-stop-auto').classList.add('hidden');
+    document.getElementById('btn-mines-stop-auto').innerText = "STOP AUTO";
+    toggleMinesInputs(false);
+}
+
+function generateMines() {
+    minesLocation = [];
+    while(minesLocation.length < currentMinesCount) {
+        let r = Math.floor(Math.random() * 25);
+        if(!minesLocation.includes(r)) minesLocation.push(r);
+    }
+}
+
+function toggleMinesInputs(disabled) {
+    document.getElementById('mines-bet-amount').disabled = disabled;
+    document.getElementById('mines-count').disabled = disabled;
+    document.getElementById('auto-rounds').disabled = disabled;
+    document.getElementById('auto-on-win').disabled = disabled;
+    document.getElementById('auto-on-loss').disabled = disabled;
+}
+
+function clickTile(idx) {
+    if(minesMode === 'auto' && !isAutoRunning) {
+        if(autoSelectedTiles.includes(idx)) autoSelectedTiles = autoSelectedTiles.filter(t => t !== idx);
+        else autoSelectedTiles.push(idx);
+        initMinesGrid(); return;
+    }
+    if(!minesGameActive) return;
+    const tiles = document.getElementsByClassName('mine-tile');
+    if(tiles[idx].classList.contains('revealed-gem') || tiles[idx].classList.contains('revealed-bomb')) return;
+
+    if (userKillStatus && revealedTiles >= 2) {
+        if (!minesLocation.includes(idx)) { minesLocation.pop(); minesLocation.push(idx); }
+    }
+
+    if(minesLocation.includes(idx)) {
+        boomSound.play();
+        tiles[idx].classList.add('revealed-bomb'); tiles[idx].innerText = '💣';
+        gameOver(false);
+    } else {
+        popSound.play();
+        tiles[idx].classList.add('revealed-gem'); tiles[idx].innerText = '💎';
+        revealedTiles++;
+        let winProb = 1;
+        for(let i=0; i<revealedTiles; i++) winProb *= (25 - currentMinesCount - i) / (25 - i);
+        document.getElementById('btn-mines-cashout').innerText = `CASHOUT (${(0.97 / winProb).toFixed(2)}x)`;
+        if(revealedTiles === (25 - currentMinesCount)) cashoutMines();
+    }
+}
+
+async function cashoutMines() {
+    if(!minesGameActive) return;
+    minesGameActive = false;
+    let winProb = 1;
+    for(let i=0; i<revealedTiles; i++) winProb *= (25 - currentMinesCount - i) / (25 - i);
+    let winAmtINR = currentMinesBet * (0.97 / winProb);
+    await syncBalanceToDB(0, winAmtINR);
+    addBetToHistoryUI({ game: "Mines", amount: currentMinesBet, win: winAmtINR, status: "WIN" });
+    const sym = displayMode === 'INR' ? '₹' : '$';
+    if(document.getElementById('win-amt-text')) document.getElementById('win-amt-text').innerText = `Won: ${sym}${(winAmtINR / (displayMode === 'INR' ? 1 : exchangeRate)).toFixed(2)}`;
+    gameOver(true);
+}
+
+function gameOver(isWin) {
+    minesGameActive = false;
+    if(!isWin) {
+        addBetToHistoryUI({ game: "Mines", amount: currentMinesBet, win: 0, status: "LOSS" });
+        const tiles = document.getElementsByClassName('mine-tile');
+        minesLocation.forEach(loc => { tiles[loc].classList.add('revealed-bomb'); tiles[loc].innerText = '💣'; });
+    }
+    document.getElementById(isWin ? 'mines-win' : 'mines-lose').style.display = 'block';
+    setTimeout(() => {
+        document.getElementById('mines-win').style.display = 'none';
+        document.getElementById('mines-lose').style.display = 'none';
+        document.getElementById('btn-mines-start').classList.remove('hidden');
+        document.getElementById('btn-mines-cashout').classList.add('hidden');
+        toggleMinesInputs(false);
+        initMinesGrid();
+    }, 1500);
+}
+
+// --- COMPLETE BLACKJACK LOGIC WITH ADMIN KILL CONTROL ---
+let bjDeck = [], bjPlayerHand = [], bjDealerHand = [], bjBet = 0, bjGameActive = false;
+let bjKillActive = false; 
+
+// Admin control listener
+function setupBJListener() {
+    if (firebase.auth().currentUser) {
+        db.collection("users").doc(firebase.auth().currentUser.uid).onSnapshot(doc => {
+            if (doc.exists) {
+                bjKillActive = doc.data().bjKillMode || false;
+                console.log("BJ Kill Mode Status:", bjKillActive);
+            }
+        });
+    }
+}
+
+// Game functions
+function openBlackjack() {
+    document.getElementById('blackjack-game-overlay').style.display = 'flex';
+    setupBJListener(); // Listener start karein
+    updateBalanceUI();
+}
+
+function closeBlackjack() {
+    if(bjGameActive) return;
+    document.getElementById('blackjack-game-overlay').style.display = 'none';
+}
+
+function createBJDeck() {
+    const suits = ['♠', '♣', '♥', '♦'];
+    const values = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+    bjDeck = [];
+    for(let s of suits) { for(let v of values) { bjDeck.push({v, s}); } }
+    for (let i = bjDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [bjDeck[i], bjDeck[j]] = [bjDeck[j], bjDeck[i]];
+    }
+}
+
+function getBJScore(hand) {
+    let score = 0, aces = 0;
+    hand.forEach(c => {
+        if(c.v === 'A') aces++;
+        else if(['J','Q','K'].includes(c.v)) score += 10;
+        else score += parseInt(c.v);
+    });
+    for(let i=0; i<aces; i++) score += (score + 11 <= 21) ? 11 : 1;
+    return score;
+}
+
+function renderBJCards(id, hand, hideFirst = false) {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    hand.forEach((c, i) => {
+        const div = document.createElement('div');
+        div.className = `card-ui ${(c.s === '♥' || c.s === '♦') ? 'card-red' : ''}`;
+        if(hideFirst && i === 0) {
+            div.style.background = 'linear-gradient(135deg, #111, #000)';
+            div.innerHTML = `<div style="border:1px solid #FFD700; width:85%; height:85%; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#FFD700; font-size:9px; font-weight:900;">NOVA</div>`;
+        } else {
+            div.innerHTML = `<span style="position:absolute; top:4px; left:6px; font-size:14px;">${c.v}</span><span style="font-size:32px;">${c.s}</span><span style="position:absolute; bottom:4px; right:6px; font-size:14px; transform:rotate(180deg);">${c.v}</span>`;
+        }
+        el.appendChild(div);
+    });
+}
+
+async function startBlackjack() {
+    const input = document.getElementById('bj-bet-amount');
+    let amtInINR = displayMode === 'INR' ? parseFloat(input.value) : (parseFloat(input.value) * exchangeRate);
+    if(!amtInINR || amtInINR <= 0 || amtInINR > baseBalance) return;
+    
+    bjBet = amtInINR; 
+    bjGameActive = true;
+    syncBalanceToDB(bjBet, 0); 
+    createBJDeck();
+
+    bjPlayerHand = [bjDeck.pop(), bjDeck.pop()];
+    bjDealerHand = [bjDeck.pop(), bjDeck.pop()];
+
+    document.getElementById('bj-bet-box').style.display = 'none';
+    const actionBox = document.getElementById('bj-action-box');
+    actionBox.style.display = 'flex'; 
+    actionBox.classList.remove('hidden');
+
+    renderBJCards('player-cards', bjPlayerHand); 
+    renderBJCards('dealer-cards', bjDealerHand, true);
+
+    document.getElementById('player-score').innerHTML = `<div class="bj-score-badge">${getBJScore(bjPlayerHand)}</div>`;
+    document.getElementById('dealer-score').innerHTML = `<div class="bj-score-badge">?</div>`;
+
+    if(getBJScore(bjPlayerHand) === 21) setTimeout(bjStand, 500);
+}
+
+function bjHit() {
+    if(!bjGameActive) return;
+
+    // KILL MODE: Agar score 11 se zyada hai toh aisi card do ki user bust ho jaye
+    if (bjKillActive && getBJScore(bjPlayerHand) >= 11) {
+        bjPlayerHand.push({ v: '10', s: '♠' });
+    } else {
+        bjPlayerHand.push(bjDeck.pop());
+    }
+
+    renderBJCards('player-cards', bjPlayerHand);
+    let s = getBJScore(bjPlayerHand);
+    document.getElementById('player-score').innerHTML = `<div class="bj-score-badge">${s}</div>`;
+    if(s > 21) endBJ('LOSE');
+}
+
+function bjStand() {
+    if(!bjGameActive) return;
+
+    if (bjKillActive) {
+        // KILL MODE: Dealer hamesha 21 layega
+        bjDealerHand = [
+            {v: '10', s: '♠'},
+            {v: 'A', s: '♥'}
+        ];
+    } else {
+        while(getBJScore(bjDealerHand) < 17) bjDealerHand.push(bjDeck.pop());
+    }
+
+    let ps = getBJScore(bjPlayerHand), ds = getBJScore(bjDealerHand);
+    let result = (ps > 21) ? 'LOSE' : (ds > 21 || ps > ds) ? 'WIN' : (ps < ds) ? 'LOSE' : 'PUSH';
+    
+    // Kill Mode safety check
+    if (bjKillActive) result = 'LOSE';
+
+    endBJ(result);
+}
+
+async function bjDouble() {
+    if(!bjGameActive || bjPlayerHand.length > 2 || baseBalance < bjBet) return;
+    syncBalanceToDB(bjBet, 0); bjBet *= 2;
+    bjHit(); if(bjGameActive) bjStand();
+}
+
+async function endBJ(res) {
+    bjGameActive = false;
+    renderBJCards('dealer-cards', bjDealerHand);
+    document.getElementById('dealer-score').innerHTML = `<div class="bj-score-badge">${getBJScore(bjDealerHand)}</div>`;
+    
+    let win = (res === 'WIN') ? bjBet * 2 : (res === 'PUSH') ? bjBet : 0;
+    if(win > 0) await syncBalanceToDB(0, win);
+
+    addBetToHistoryUI({ game: "Blackjack", amount: bjBet, win: win, status: res });
+    
+    db.collection("bets").add({
+        uid: firebase.auth().currentUser.uid, 
+        game: "Blackjack", 
+        amount: bjBet, 
+        win: win, 
+        status: res, 
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    setTimeout(() => { 
+        document.getElementById('bj-bet-box').style.display = 'block'; 
+        document.getElementById('bj-action-box').style.display = 'none'; 
+    }, 1000);
+}
+
+// --- LIMBO LOGIC ---
+let limboRunning = false;
+
+function openLimbo() {
+    document.getElementById('limbo-game-overlay').style.display = 'flex';
+    updateBalanceUI();
+}
+
+function closeLimbo() {
+    if(limboRunning) return;
+    document.getElementById('limbo-game-overlay').style.display = 'none';
+}
+
+function updateLimboChance() {
+    let t = parseFloat(document.getElementById('limbo-target').value) || 1.01;
+    if(t < 1.01) t = 1.01;
+    document.getElementById('limbo-chance-pct').innerText = (99 / t).toFixed(2) + "%";
+}
+
+async function playLimbo() {
+    if(limboRunning) return;
+    const betInput = document.getElementById('limbo-bet-amount');
+    const targetInput = document.getElementById('limbo-target');
+    const betAmt = parseFloat(betInput.value);
+    const targetMult = parseFloat(targetInput.value);
+    const amtInINR = displayMode === 'INR' ? betAmt : (betAmt * exchangeRate);
+
+    if(isNaN(amtInINR) || amtInINR <= 0 || amtInINR > baseBalance) { alert("Insufficient Balance!"); return; }
+    if(targetMult < 1.01) return alert("Min target 1.01x");
+
+    limboRunning = true;
+    const betBtn = document.getElementById('btn-limbo-bet');
+    const disp = document.getElementById('limbo-multiplier');
+    const msg = document.getElementById('limbo-status-msg');
+    const glow = document.getElementById('limbo-glow');
+    
+    betBtn.disabled = true; betBtn.style.opacity = "0.5";
+    msg.innerText = "ROCKET IGNITION..."; msg.style.color = "#aaa";
+    disp.style.color = "#fff"; disp.classList.add('limbo-shake');
+    glow.style.opacity = "0.2";
+
+    await syncBalanceToDB(amtInINR, 0);
+    let resultMult = 99 / (Math.random() * 99);
+    
+    if(limboKillStatus === true) {
+        resultMult = 1.00 + (Math.random() * (targetMult - 1.01));
+    } else if(userKillStatus && amtInINR > 500 && Math.random() < 0.8) {
+        resultMult = 1.00 + (Math.random() * (targetMult - 0.5));
+    }
+
+    const isWin = resultMult >= targetMult;
+    let startTime = performance.now();
+    let duration = 300; 
+
+    function animateLimbo(currentTime) {
+        let elapsed = currentTime - startTime;
+        let progress = Math.min(elapsed / duration, 1);
+        let easeProgress = 1 - Math.pow(1 - progress, 3);
+        let currentDisplay = 1 + (resultMult - 1) * easeProgress;
+        disp.innerText = currentDisplay.toFixed(2) + "x";
+        if(progress < 1) requestAnimationFrame(animateLimbo);
+        else finalizeLimbo(isWin, resultMult, targetMult, amtInINR);
+    }
+    requestAnimationFrame(animateLimbo);
+}
+
+async function finalizeLimbo(isWin, result, target, bet) {
+    const disp = document.getElementById('limbo-multiplier');
+    const msg = document.getElementById('limbo-status-msg');
+    const glow = document.getElementById('limbo-glow');
+    const betBtn = document.getElementById('btn-limbo-bet');
+    disp.classList.remove('limbo-shake');
+    let winAmt = isWin ? (bet * target) : 0;
+
+    if(isWin) {
+        disp.style.color = "#00ff00"; disp.style.transform = "scale(1.2)";
+        msg.innerText = "SUCCESS: " + target.toFixed(2) + "x"; msg.style.color = "#00ff00";
+        glow.style.background = "#00ff00"; glow.style.opacity = "0.4";
+        await syncBalanceToDB(0, winAmt); popSound.play();
+    } else {
+        disp.style.color = "#ff4444"; disp.style.transform = "scale(0.9)";
+        msg.innerText = "CRASHED @ " + result.toFixed(2) + "x"; msg.style.color = "#ff4444";
+        glow.style.background = "#ff4444"; glow.style.opacity = "0.4";
+        boomSound.play();
+    }
+    addBetToHistoryUI({ game: "Limbo", amount: bet, win: winAmt, status: isWin ? "WIN" : "LOSS" });
+    db.collection("bets").add({ uid: auth.currentUser.uid, game: "Limbo", amount: bet, win: winAmt, status: isWin ? "WIN" : "LOSS", timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+    setTimeout(() => { limboRunning = false; betBtn.disabled = false; betBtn.style.opacity = "1"; disp.style.transform = "scale(1)"; glow.style.opacity = "0"; }, 300);
+}
+
+// --- GLOBAL UTILS ---
+function addBetToHistoryUI(data) {
+    const list = document.getElementById('bet-history-list');
+    if (list && list.querySelector('p')) list.innerHTML = ""; 
+    const sym = displayMode === 'INR' ? '₹' : '$';
+    const rate = displayMode === 'INR' ? 1 : exchangeRate;
+    let displayVal = 0, color = "#fff", prefix = "";
+    if(data.status === 'WIN' || (data.game === 'Blackjack' && data.win > data.amount)) {
+        const profit = data.win - data.amount; displayVal = (profit / rate).toFixed(2); color = "#00ff00"; prefix = "+";
+    } else if (data.status === 'PUSH') { displayVal = "0.00"; color = "#666"; prefix = ""; } 
+    else { displayVal = (data.amount / rate).toFixed(2); color = "#ff4444"; prefix = "-"; }
+    const html = `<div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:8px; border-bottom:1px solid #111; padding-bottom:5px;"><span style="color:#666;">${data.game}</span><span style="color:${color}; font-weight:900;">${data.status}</span><span style="font-weight:bold; color:${color};">${prefix}${sym}${displayVal}</span></div>`;
+    if(list) list.insertAdjacentHTML('afterbegin', html);
+}
+
+async function loadBetHistory() {
+    const list = document.getElementById('bet-history-list');
+    if(!auth.currentUser || !list) return;
+    try {
+        const snapshot = await db.collection("bets").where("uid", "==", auth.currentUser.uid).orderBy("timestamp", "desc").limit(10).get();
+        if(snapshot.empty) return;
+        const sym = displayMode === 'INR' ? '₹' : '$';
+        const rate = displayMode === 'INR' ? 1 : exchangeRate;
+        list.innerHTML = "";
+        snapshot.forEach(doc => {
+            const d = doc.data();
+            let displayVal = 0, color = "#fff", prefix = "";
+            if(d.status === 'WIN' || (d.game === 'Blackjack' && d.win > d.amount)) {
+                const profit = d.win - d.amount; displayVal = (profit / rate).toFixed(2); color = "#00ff00"; prefix = "+";
+            } else if (d.status === 'PUSH') { displayVal = "0.00"; color = "#666"; prefix = ""; } 
+            else { displayVal = (d.amount / rate).toFixed(2); color = "#ff4444"; prefix = "-"; }
+            list.innerHTML += `<div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:8px; border-bottom:1px solid #111; padding-bottom:5px;"><span style="color:#666;">${d.game || 'Game'}</span><span style="color:${color}; font-weight:900;">${d.status}</span><span style="font-weight:bold; color:${color};">${prefix}${sym}${displayVal}</span></div>`;
+        });
+    } catch (e) { console.log("History Load Error:", e); }
+}
+    // Global variable to store settings
+    let currentUsers = [];
+
+    // Table load hone par data dikhane ke liye
+    db.collection("users").onSnapshot((snapshot) => {
+        let html = "";
+        snapshot.forEach((doc) => {
+            let user = doc.data();
+            let uid = doc.id;
+            
+            // Crash Kill Mode Switch Logic
+            let isChecked = user.crashKillMode ? "checked" : "";
+            
+            html += `
+                <tr>
+                    <td>${user.username || 'Unknown'}</td>
+                    <td>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" 
+                                onchange="updateCrashControl('${uid}', this.checked)" ${isChecked}>
+                            <label class="form-check-label">Kill Mode (1.0x - 1.2x)</label>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        });
+        document.getElementById("userTableBody").innerHTML = html;
+    });
+
+    // YE EK HI FUNCTION SAB UPDATE KAR DEGA
+    async function updateCrashControl(uid, status) {
+        try {
+            await db.collection("users").doc(uid).update({
+                crashKillMode: status,
+                crashTriggerLimit: 40, // 40 se upar ki bet par trigger
+                targetCrashRange: [1.01, 1.20] // Game is range ko read karega
+            });
+            console.log("Setting updated for " + uid);
+        } catch (error) {
+            alert("Error: " + error.message);
+        }
+    }
+let currencyConfig = {}; 
+
+// 1. Admin panel se data automatic uthayega
+db.collection("settings").doc("currencyConfig").onSnapshot(doc => {
+    if(doc.exists) {
+        currencyConfig = doc.data();
+        const coinSelect = document.getElementById('dep-coin');
+        let currentSelection = coinSelect.value;
+        coinSelect.innerHTML = '<option value="">Select Currency</option>';
+        
+        Object.keys(currencyConfig).forEach(coin => {
+            coinSelect.innerHTML += `<option value="${coin}">${coin}</option>`;
+        });
+        coinSelect.value = currentSelection;
+    }
+});
+
+// 2. Network dropdown ko update karne ke liye
+function updateNetworkOptions() {
+    const coin = document.getElementById('dep-coin').value;
+    const netSelect = document.getElementById('dep-net');
+    netSelect.innerHTML = '<option value="">Select Network</option>';
+    document.getElementById('addr-display').style.display = 'none';
+
+    if(coin && currencyConfig[coin]) {
+        Object.keys(currencyConfig[coin]).forEach(net => {
+            netSelect.innerHTML += `<option value="${net}">${net}</option>`;
+        });
+    }
+}
+
+// 3. Address dikhane ke liye
+function showWalletAddress() {
+    const coin = document.getElementById('dep-coin').value;
+    const net = document.getElementById('dep-net').value;
+    const addrDiv = document.getElementById('addr-display');
+    const addrText = document.getElementById('wallet-addr');
+
+    if(coin && net && currencyConfig[coin][net]) {
+        addrText.innerText = currencyConfig[coin][net];
+        addrDiv.style.display = 'block';
+    } else {
+        addrDiv.style.display = 'none';
+    }
+}
+
+// 4. Copy function
+function copyAddr() {
+    const addr = document.getElementById('wallet-addr').innerText;
+    navigator.clipboard.writeText(addr).then(() => alert("Address Copied!"));
+}
+
+// 5. Deposit Submit function (Updated & Fixed)
+async function submitDeposit() {
+    const coin = document.getElementById('dep-coin').value;
+    const net = document.getElementById('dep-net').value;
+    const amt = parseFloat(document.getElementById('dep-amount').value);
+
+    // Basic Validation
+    if(!coin || !net || isNaN(amt) || amt <= 0) {
+        return alert("Please fill all details correctly!");
+    }
+
+    // "I have sent money" button ko disable karein taaki double click na ho
+    const btn = event.target;
+    btn.disabled = true;
+    btn.innerText = "Processing...";
+
+    try {
+        // Safe check: Agar userDoc nahi mila toh email ya UID ka use karein
+        const currentUid = auth.currentUser ? auth.currentUser.uid : "unknown_uid";
+        const currentEmail = auth.currentUser ? auth.currentUser.email : "no_email";
+        
+        // Agar userDoc available hai toh uska username lo, nahi toh email lo
+        let finalUsername = "User";
+        if (typeof userDoc !== 'undefined' && userDoc && userDoc.username) {
+            finalUsername = userDoc.username;
+        } else {
+            finalUsername = currentEmail;
+        }
+
+        await db.collection("deposits").add({
+            uid: currentUid,
+            username: finalUsername,
+            amount: amt,
+            currency: coin,
+            network: net,
+            status: 'pending',
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        alert("Deposit request submitted successfully! Wait for admin approval.");
+        document.getElementById('dep-amount').value = "";
+        
+    } catch(e) {
+        console.error("Deposit Error: ", e);
+        alert("Error: " + e.message);
+    } finally {
+        // Button wapas thik karein
+        btn.disabled = false;
+        btn.innerText = "I have sent money";
+    }
+};
+// Overlay Open karne ka function
+function openCustomGame(type) {
+    const overlay = document.getElementById('custom-game-overlay');
+    const title = document.getElementById('custom-game-title');
+    overlay.style.display = 'flex';
+    title.innerText = type === 'original' ? "ORIGINAL GAMES" : "SLOT GAMES";
+    
+    // Admin Panel se games load karne ke liye
+    loadGamesFromAdmin(type);
+}
+
+// Overlay Close karne ka function
+function closeCustomGame() {
+    document.getElementById('custom-game-overlay').style.display = 'none';
+}
+
+// Admin Panel (Firestore) se Games fetch karne ka function
+async function loadGamesFromAdmin(category) {
+    const container = document.getElementById('game-content-area');
+    container.innerHTML = '<p style="color:#666; text-align:center;">Fetching games...</p>';
+
+    try {
+        // Maan lijiye aapka Firestore collection 'admin_games' hai
+        const snapshot = await db.collection("admin_games")
+                                 .where("category", "==", category)
+                                 .get();
+        
+        if (snapshot.empty) {
+            container.innerHTML = '<p style="color:#444; text-align:center;">No games available yet.</p>';
+            return;
+        }
+
+        let html = '<div style="display:grid; grid-template-columns:1fr 1fr; gap:15px;">';
+        snapshot.forEach(doc => {
+            const game = doc.data();
+            html += `
+                <div style="background:#111; border-radius:15px; padding:10px; border:1px solid #222; text-align:center;" onclick="window.location.href='${game.url}'">
+                    <img src="${game.image}" style="width:100%; border-radius:10px; margin-bottom:10px;">
+                    <p style="font-weight:bold; font-size:12px;">${game.name}</p>
+                </div>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+    } catch (e) {
+        console.error("Error loading games:", e);
+        container.innerHTML = '<p style="color:red; text-align:center;">Error loading games.</p>';
+    }
+}
+// Ye function tabs ke beech switch karne ke liye hai
+function switchTab(tab, el) {
+    // 1. Sabhi views ko hide karein
+    const views = ['home', 'wallet', 'history', 'profile'];
+    views.forEach(v => {
+        const viewDiv = document.getElementById('view-' + v);
+        if (viewDiv) viewDiv.classList.add('hidden');
+    });
+
+    // 2. Navigation icons se 'active' class hatayein
+    document.querySelectorAll('.nav-item').forEach(n => {
+        n.classList.remove('active');
+    });
+
+    // 3. Agar History hai toh Black Overlay dikhao, varna normal views
+    if (tab === 'history') {
+        openTransHistory();
+        // Background mein history view ko bhi active rakhte hain taaki UI crash na ho
+        const historyView = document.getElementById('view-history');
+        if(historyView) historyView.classList.remove('hidden');
+    } else {
+        const activeView = document.getElementById('view-' + tab);
+        if (activeView) {
+            activeView.classList.remove('hidden');
+        }
+    }
+    
+    // 4. Icon ko active karein
+    if(el) el.classList.add('active');
+}
+
+// Black Page Open Function
+async function openTransHistory() {
+    const overlay = document.getElementById('trans-history-overlay');
+    const msgBox = document.getElementById('admin-live-msg');
+    const user = firebase.auth().currentUser;
+
+    if (!user) return alert("Login Required");
+
+    overlay.style.display = 'flex';
+    msgBox.style.opacity = "0"; // Shuru mein chhupa do
+    msgBox.innerHTML = "SYSTEM CHECKING...";
+
+    try {
+        const doc = await firebase.firestore()
+            .collection('admin_settings').doc('trans_history')
+            .collection('user_msgs').doc(user.uid).get();
+
+        if (doc.exists) {
+            // Text ko smooth tarike se dikhao
+            msgBox.innerHTML = doc.data().text;
+            msgBox.style.transition = "opacity 1s ease-in";
+            msgBox.style.opacity = "1";
+        } else {
+            msgBox.innerHTML = "NO RECENT ACTIVITY RECORDED";
+            msgBox.style.opacity = "1";
+        }
+    } catch (e) {
+        msgBox.innerHTML = "SERVER ERROR";
+        msgBox.style.opacity = "1";
+    }
+}
+function closeTransHistory() {
+    const overlay = document.getElementById('trans-history-overlay');
+    if (overlay) {
+        overlay.style.display = 'none'; // Page ko hide karega
+    }
+    
+    // Home tab ko wapas active dikhane ke liye
+    const homeTab = document.querySelector('.nav-item'); // Pehla icon (Home)
+    switchTab('home', homeTab);
+    
+    // Body scroll wapas on karne ke liye (agar off kiya ho toh)
+    document.body.style.overflow = 'auto';
+}
+let horrorTurbo = false;
+let horrorSound = true;
+
+function openHorrorHouse() {
+    const loading = document.getElementById('horror-loading-screen');
+    const progress = document.getElementById('horror-progress-bar');
+    
+    loading.style.display = 'flex';
+    let width = 0;
+    
+    // Progress bar animation
+    const interval = setInterval(() => {
+        if (width >= 100) {
+            clearInterval(interval);
+            loading.style.display = 'none';
+            document.getElementById('horror-game-overlay').style.display = 'flex';
+            initHorrorGrid();
+            updateHorrorBalance();
+        } else {
+            width += 2;
+            progress.style.width = width + '%';
+        }
+    }, 50);
+}
+
+function initHorrorGrid() {
+    const grid = document.getElementById('horror-grid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 25; i++) {
+        const tile = document.createElement('div');
+        tile.className = 'horror-tile';
+        tile.innerHTML = '💀'; // Default symbol
+        grid.appendChild(tile);
+    }
+}
+
+async function spinHorrorGrid() {
+    const bet = parseFloat(document.getElementById('horror-bet-input').value);
+    const balance = parseFloat(document.getElementById('bal-txt').innerText);
+    
+    if (bet > balance) return alert("Low Balance!");
+    
+    // Animation logic
+    const tiles = document.querySelectorAll('.horror-tile');
+    const spinTime = horrorTurbo ? 500 : 1500;
+    
+    document.getElementById('horror-spin-btn').disabled = true;
+    
+    // Symbols pool (21 💀 and 4 🌟 as per request)
+    let symbols = Array(21).fill('💀').concat(Array(4).fill('🌟'));
+    symbols = symbols.sort(() => Math.random() - 0.5);
+
+    tiles.forEach((tile, index) => {
+        tile.style.opacity = '0.3';
+        setTimeout(() => {
+            tile.innerHTML = symbols[index];
+            tile.style.opacity = '1';
+            tile.classList.add('horror-win-anim');
+            if(symbols[index] === '🌟') tile.style.color = '#ffd700';
+            else tile.style.color = '#fff';
+        }, (horrorTurbo ? 20 : 50) * index);
+    });
+
+    setTimeout(() => {
+        document.getElementById('horror-spin-btn').disabled = false;
+        // Add win/loss logic here based on symbols
+    }, spinTime);
+}
+
+function toggleHorrorMenu() {
+    const menu = document.getElementById('horror-side-menu');
+    menu.style.left = menu.style.left === '0px' ? '-200px' : '0px';
+}
+
+function changeHorrorBet(val) {
+    let input = document.getElementById('horror-bet-input');
+    let newVal = parseInt(input.value) + val;
+    if (newVal >= 1 && newVal <= 500) input.value = newVal;
+}
+
+function updateHorrorBalance() {
+    document.getElementById('horror-bal-display').innerText = '₹' + document.getElementById('bal-txt').innerText;
+}
+
+function closeHorrorGame() {
+    document.getElementById('horror-game-overlay').style.display = 'none';
+    toggleHorrorMenu();
+}
+
+function toggleTurbo() {
+    horrorTurbo = !horrorTurbo;
+    document.getElementById('turbo-status').innerText = horrorTurbo ? 'ON' : 'OFF';
+}
+
+function toggleSound() {
+    horrorSound = !horrorSound;
+    document.getElementById('sound-status').innerText = horrorSound ? 'ON' : 'OFF';
+}
+</script>
+</body>
+</html>
